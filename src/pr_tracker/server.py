@@ -1,6 +1,15 @@
+import sys
+from pathlib import Path
+
+# Add project root to sys.path to allow running as script
+# This must happen BEFORE importing src.pr_tracker.core
+if __name__ == "__server__" or True:  # Apply always for robustness, or check if package
+    project_root = Path(__file__).parent.parent.parent
+    if str(project_root) not in sys.path:
+        sys.path.append(str(project_root))
+
 from mcp.server.fastmcp import FastMCP
-from pr_tracker import GitHubTracker
-import asyncio
+from src.pr_tracker.core import GitHubTracker
 from typing import List, Optional
 
 # Initialize FastMCP Server

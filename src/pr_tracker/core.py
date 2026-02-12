@@ -8,10 +8,10 @@ from typing import List, Dict, Any
 from dotenv import load_dotenv
 from pathlib import Path
 
-# Get the directory where this script is located
-SCRIPT_DIR = Path(__file__).parent.absolute()
+# Get the directory where this script is located (src/pr_tracker/core.py)
+SCRIPT_DIR = Path(__file__).parent.parent.parent.absolute()
 
-# Load environment variables from .env file in script directory
+# Load environment variables from .env file in project root
 load_dotenv(SCRIPT_DIR / ".env")
 
 # --- Configuration ---
@@ -151,8 +151,11 @@ class GitHubTracker:
                 
             if not status_parts:
                 return "No reviews"
-                
-            return "<br>".join(status_parts)
+
+            # Return a Markdown-safe, single-line summary for table cells.
+            # Some renderers escape HTML so using plain text separators avoids
+            # the review info being displayed literally (e.g. "<br>").
+            return "; ".join(status_parts)
                 
         except Exception as e:
             print(f"Error fetching reviews: {e}")
@@ -201,7 +204,9 @@ class GitHubTracker:
                 author = pr["user"]["login"]
                 
                 # Make branch display compact
-                branch_display = f"`{branch_head}` &rarr; `{branch_base}`"
+                # Use a Unicode arrow and avoid HTML entities to ensure renderers
+                # that escape HTML still display the branch mapping cleanly.
+                branch_display = f"`{branch_head}` → `{branch_base}`"
                 
                 row = f"| {repo_name} | #{pr['number']} | {pr_type} | {branch_display} | {status_icon} {status} | {review_display} | {author} | {pr['title']} |"
                 report.append(row)

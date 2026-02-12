@@ -1,5 +1,11 @@
+import sys
 import asyncio
-from pr_tracker import GitHubTracker
+from pathlib import Path
+
+# Add src to python path for testing
+sys.path.append(str(Path(__file__).parent.parent / "src"))
+
+from pr_tracker.core import GitHubTracker
 
 async def test():
     async with GitHubTracker() as tracker:
