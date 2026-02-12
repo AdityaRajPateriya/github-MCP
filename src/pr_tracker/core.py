@@ -109,6 +109,29 @@ class GitHubTracker:
 
 
 
+
+    async def create_pr(self, repo_full_name: str, title: str, body: str, head: str, base: str) -> Dict:
+        """Create a new Pull Request."""
+        if not GITHUB_TOKEN:
+            return {"error": "No GITHUB_TOKEN found"}
+            
+        url = f"https://api.github.com/repos/{repo_full_name}/pulls"
+        data = {
+            "title": title,
+            "body": body,
+            "head": head,
+            "base": base
+        }
+        
+        try:
+            response = await self.client.post(url, json=data)
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPStatusError as e:
+            return {"error": f"HTTP Error: {e.response.text}"}
+        except Exception as e:
+            return {"error": str(e)}
+
     async def get_review_status(self, pr: Dict) -> str:
         """Fetch detailed review status with user names."""
         if not GITHUB_TOKEN:

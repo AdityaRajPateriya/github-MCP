@@ -36,5 +36,29 @@ async def get_pr_status(repos: Optional[List[str]] = None) -> str:
         report = await tracker.generate_report(repos)
     return report
 
+@mcp.tool()
+async def create_pr(repo: str, title: str, body: str, head: str, base: str = "main") -> str:
+    """
+    Create a new Pull Request.
+    
+    Args:
+        repo: Repository name (e.g., "my-repo" or "owner/my-repo")
+        title: PR Title
+        body: PR Description
+        head: Source branch (e.g., "feature/new-stuff")
+        base: Target branch (default: "main")
+    """
+    async with GitHubTracker() as tracker:
+        # Resolve full repo name if only name provided
+        if "/" not in repo:
+            repo = f"{tracker.github_user}/{repo}"
+            
+        result = await tracker.create_pr(repo, title, body, head, base)
+        
+        if "error" in result:
+            return f"❌ Error creating PR: {result['error']}"
+            
+        return f"✅ PR Created! [#{result['number']}]({result['html_url']})\n\nTitle: {result['title']}"
+
 if __name__ == "__main__":
     mcp.run()
