@@ -1,10 +1,14 @@
 import sys
 import json
+from pathlib import Path
+
+# Add src to python path for testing
+sys.path.append(str(Path(__file__).parent.parent / "src"))
 
 # Test MCP server initialization
 try:
     from mcp.server.fastmcp import FastMCP
-    from pr_tracker import GitHubTracker
+    from pr_tracker.core import GitHubTracker
     
     mcp = FastMCP("PR Tracker")
     

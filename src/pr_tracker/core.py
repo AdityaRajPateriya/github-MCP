@@ -8,10 +8,10 @@ from typing import List, Dict, Any
 from dotenv import load_dotenv
 from pathlib import Path
 
-# Get the directory where this script is located
-SCRIPT_DIR = Path(__file__).parent.absolute()
+# Get the directory where this script is located (src/pr_tracker/core.py)
+SCRIPT_DIR = Path(__file__).parent.parent.parent.absolute()
 
-# Load environment variables from .env file in script directory
+# Load environment variables from .env file in project root
 load_dotenv(SCRIPT_DIR / ".env")
 
 # --- Configuration ---
@@ -109,14 +109,43 @@ class GitHubTracker:
 
 
 
-    async def get_review_status(self, pr: Dict) -> str:
-        """Fetch detailed review status with user names."""
+
+    async def create_pr(self, repo_full_name: str, title: str, body: str, head: str, base: str) -> Dict:
+        """Create a new Pull Request."""
         if not GITHUB_TOKEN:
-            return "unknown"
+            return {"error": "No GITHUB_TOKEN found"}
+            
+        url = f"https://api.github.com/repos/{repo_full_name}/pulls"
+        data = {
+            "title": title,
+            "body": body,
+            "head": head,
+            "base": base
+        }
+        
+        try:
+            response = await self.client.post(url, json=data)
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPStatusError as e:
+            return {"error": f"HTTP Error: {e.response.text}"}
+        except Exception as e:
+            return {"error": str(e)}
+
+    async def get_review_status(self, pr: Dict) -> Dict[str, List[str]]:
+        """Fetch detailed review status with user names and return structured data."""
+        result = {
+            "approved": [],
+            "changes_requested": [],
+            "pending": []
+        }
+        
+        if not GITHUB_TOKEN:
+            return result
             
         try:
             # 1. Get pending reviewers
-            pending_reviewers = [r["login"] for r in pr.get("requested_reviewers", [])]
+            result["pending"] = [r["login"] for r in pr.get("requested_reviewers", [])]
             
             # 2. Get completed reviews
             url = f"{pr['url']}/reviews"
@@ -132,31 +161,15 @@ class GitHubTracker:
                 if state != "COMMENTED":
                     latest_reviews[user] = state
             
-            # 3. Format output
-            status_parts = []
+            # 3. Populate lists
+            result["approved"] = [user for user, state in latest_reviews.items() if state == "APPROVED"]
+            result["changes_requested"] = [user for user, state in latest_reviews.items() if state == "CHANGES_REQUESTED"]
             
-            # Approved
-            approved = [user for user, state in latest_reviews.items() if state == "APPROVED"]
-            if approved:
-                status_parts.append(f"✅ {', '.join(approved)}")
-                
-            # Changes Requested
-            changes = [user for user, state in latest_reviews.items() if state == "CHANGES_REQUESTED"]
-            if changes:
-                status_parts.append(f"⚠️ {', '.join(changes)}")
-            
-            # Pending
-            if pending_reviewers:
-                status_parts.append(f"⏳ {', '.join(pending_reviewers)}")
-                
-            if not status_parts:
-                return "No reviews"
-                
-            return "<br>".join(status_parts)
+            return result
                 
         except Exception as e:
             print(f"Error fetching reviews: {e}")
-            return "error"
+            return result
 
     def format_status(self, pr: Dict) -> str:
         if pr.get("merged_at"):
@@ -176,8 +189,11 @@ class GitHubTracker:
             repos = [r for r in repos if r["name"] in filter_repos]
         
         report = []
-        report.append("| Repository | PR | Type | Branch (From &rarr; To) | Status | Review | Author | Title |")
-        report.append("|---|---|---|---|---|---|---|---|")
+        # Columns: Repository | PR | Type | Branch (From -> To) | Status | Approved | Blocking/Pending | Title | URL
+        header = "| Repository | PR | Type | Branch (From &rarr; To) | Status | Approved | Blocking/Pending | Title | URL |"
+        separator = "|---|---|---|---|---|---|---|---|---|"
+        report.append(header)
+        report.append(separator)
 
         for repo in repos:
             repo_name = repo["name"]
@@ -196,14 +212,27 @@ class GitHubTracker:
                 status = self.format_status(pr)
                 status_icon = STATUS_ICONS.get(status, "❓")
                 
-                review_display = await self.get_review_status(pr)
-
-                author = pr["user"]["login"]
+                review_data = await self.get_review_status(pr)
                 
-                # Make branch display compact
+                # Format columns
+                pr_link = f"[#{pr['number']}]({pr['html_url']})"
+                
+                approved_str = ", ".join(review_data["approved"]) if review_data["approved"] else "-"
+                if review_data["approved"]:
+                    approved_str = "✅ " + approved_str
+
+                blocking = []
+                if review_data["changes_requested"]:
+                    blocking.append(f"⚠️ {', '.join(review_data['changes_requested'])}")
+                if review_data["pending"]:
+                    blocking.append(f"⏳ {', '.join(review_data['pending'])}")
+                
+                blocking_str = "; ".join(blocking) if blocking else "-"
+
+                # Branch display: head -> base
                 branch_display = f"`{branch_head}` &rarr; `{branch_base}`"
                 
-                row = f"| {repo_name} | #{pr['number']} | {pr_type} | {branch_display} | {status_icon} {status} | {review_display} | {author} | {pr['title']} |"
+                row = f"| {repo_name} | {pr_link} | {pr_type} | {branch_display} | {status_icon} {status} | {approved_str} | {blocking_str} | {pr['title']} | {pr['html_url']} |"
                 report.append(row)
         
         return "\n".join(report)
